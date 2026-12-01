@@ -9,7 +9,7 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
 
     DatabaseManager db;
-    if (!db.connect("localhost", "ecommerce_db", "zev", "strong_password")) {
+    if (!db.connect("localhost", "ecommerce_db", "zev", "ZEVhs27*8*")) {
         QMessageBox::critical(nullptr, "Database connection failed",
             "Could not connect to MySQL.\n"
             "Check the credentials in src/main.cpp and that MariaDB is running.");
