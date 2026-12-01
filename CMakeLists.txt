@@ -13,6 +13,12 @@ add_executable(e-commerce
     src/main.cpp
     src/DatabaseManager.cpp
     src/DatabaseManager.h
+    src/LoginDialog.cpp
+    src/LoginDialog.h
+    src/NewOrderDialog.cpp
+    src/NewOrderDialog.h
+    src/MainWindow.cpp
+    src/MainWindow.h
 )
 
 target_link_libraries(e-commerce PRIVATE
