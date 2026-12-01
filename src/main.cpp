@@ -1,37 +1,26 @@
 #include <QApplication>
-#include <QLabel>
-#include <QVBoxLayout>
-#include <QWidget>
+#include <QMessageBox>
 #include "DatabaseManager.h"
+#include "LoginDialog.h"
+#include "MainWindow.h"
 
-int main(int argc, char *argv[]) {
+int main(int argc, char *argv[])
+{
     QApplication app(argc, argv);
 
-    // database connection
-    DatabaseManager dbManager;
-    const bool connected = dbManager.connect(
-        "localhost",
-        "ecommerce_db",
-        "zev",
-        "ZEVhs27*8*"
-    );
+    DatabaseManager db;
+    if (!db.connect("localhost", "ecommerce_db", "zev", "strong_password")) {
+        QMessageBox::critical(nullptr, "Database connection failed",
+            "Could not connect to MySQL.\n"
+            "Check the credentials in src/main.cpp and that MariaDB is running.");
+        return 1;
+    }
 
-    // simple ui
-    QWidget window;
-    window.setWindowTitle("E-Commerce App");
+    LoginDialog login(&db);
+    if (login.exec() != QDialog::Accepted)
+        return 0;
 
-    auto *layout = new QVBoxLayout(&window);
-
-    auto *statusLabel = new QLabel(
-        connected ? "Connected to database."
-                  : "Failed to connect to database.",
-        &window
-    );
-    statusLabel->setAlignment(Qt::AlignCenter);
-    layout->addWidget(statusLabel);
-
-    window.resize(400, 120);
+    MainWindow window(&db);
     window.show();
-
     return app.exec();
 }
