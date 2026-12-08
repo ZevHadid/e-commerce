@@ -14,6 +14,13 @@ CREATE TABLE admins (
   password_hash CHAR(64) NOT NULL
 );
 
+CREATE TABLE users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(50) NOT NULL UNIQUE,
+  password_hash CHAR(64) NOT NULL,
+  full_name VARCHAR(100) NOT NULL
+);
+
 CREATE TABLE warehouses (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(100) NOT NULL,

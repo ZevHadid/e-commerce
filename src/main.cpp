@@ -3,6 +3,7 @@
 #include "DatabaseManager.h"
 #include "LoginDialog.h"
 #include "MainWindow.h"
+#include "CustomerWindow.h" // <-- New include
 
 int main(int argc, char *argv[])
 {
@@ -20,7 +21,14 @@ int main(int argc, char *argv[])
     if (login.exec() != QDialog::Accepted)
         return 0;
 
-    MainWindow window(&db);
-    window.show();
-    return app.exec();
+    // Check if Admin or Customer
+    if (login.isAdmin()) {
+        MainWindow window(&db);
+        window.show();
+        return app.exec();
+    } else {
+        CustomerWindow window(&db, login.userId(), login.userName());
+        window.show();
+        return app.exec();
+    }
 }
