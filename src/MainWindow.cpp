@@ -1,6 +1,8 @@
 #include "MainWindow.h"
 #include "DatabaseManager.h"
 #include "NewOrderDialog.h"
+#include "ProductDialog.h"
+#include "WarehouseDialog.h"
 
 #include <QTabWidget>
 #include <QWidget>
@@ -21,6 +23,7 @@
 #include <QColor>
 #include <QVector>
 #include <QPair>
+#include <QSignalBlocker>
 #include <QSqlQuery>
 #include <QSqlError>
 
@@ -28,7 +31,7 @@ MainWindow::MainWindow(DatabaseManager *db, QWidget *parent)
     : QMainWindow(parent), m_db(db)
 {
     setWindowTitle("E-Commerce — Inventory & Order Management");
-    resize(1100, 650);
+    resize(1200, 680);
 
     m_tabs = new QTabWidget(this);
     setCentralWidget(m_tabs);
@@ -40,6 +43,38 @@ MainWindow::MainWindow(DatabaseManager *db, QWidget *parent)
     refreshStock();
     refreshOrders();
     refreshWarehouses();
+}
+
+// ──────────────────────────── SHARED HELPERS ──────────────────────────────
+void MainWindow::reloadFilters()
+{
+    // ── Categories ────────────────────────────────────────────────────────
+    const QString curCat = m_categoryFilter->currentData().toString();
+    {
+        QSignalBlocker block(m_categoryFilter);
+        m_categoryFilter->clear();
+        m_categoryFilter->addItem("All categories", QString());
+        QSqlQuery c(m_db->database());
+        if (c.exec("SELECT DISTINCT category FROM products ORDER BY category"))
+            while (c.next())
+                m_categoryFilter->addItem(c.value(0).toString(), c.value(0).toString());
+        const int idx = m_categoryFilter->findData(curCat);
+        if (idx >= 0) m_categoryFilter->setCurrentIndex(idx);
+    }
+
+    // ── Warehouses ────────────────────────────────────────────────────────
+    const int curWid = m_warehouseFilter->currentData().toInt();
+    {
+        QSignalBlocker block(m_warehouseFilter);
+        m_warehouseFilter->clear();
+        m_warehouseFilter->addItem("All warehouses", 0);
+        QSqlQuery w(m_db->database());
+        if (w.exec("SELECT id, name FROM warehouses ORDER BY name"))
+            while (w.next())
+                m_warehouseFilter->addItem(w.value(1).toString(), w.value(0).toInt());
+        const int idx = m_warehouseFilter->findData(curWid);
+        if (idx >= 0) m_warehouseFilter->setCurrentIndex(idx);
+    }
 }
 
 // ─────────────────────────────── STOCK TAB ────────────────────────────────
@@ -94,10 +129,17 @@ void MainWindow::buildStockTab()
     m_stockTable->horizontalHeader()->setStretchLastSection(true);
 
     auto *buttonRow  = new QHBoxLayout;
-    auto *refreshBtn = new QPushButton("Refresh");
+    auto *addBtn     = new QPushButton("Add Product...");
+    auto *editBtn    = new QPushButton("Edit Product...");
+    auto *deleteBtn  = new QPushButton("Delete Product");
     auto *restockBtn = new QPushButton("Restock / Reorder...");
-    buttonRow->addWidget(refreshBtn);
+    auto *refreshBtn = new QPushButton("Refresh");
+    buttonRow->addWidget(addBtn);
+    buttonRow->addWidget(editBtn);
+    buttonRow->addWidget(deleteBtn);
+    buttonRow->addSpacing(16);
     buttonRow->addWidget(restockBtn);
+    buttonRow->addWidget(refreshBtn);
     buttonRow->addStretch();
 
     layout->addLayout(filterRow);
@@ -105,21 +147,30 @@ void MainWindow::buildStockTab()
     layout->addLayout(buttonRow);
     m_tabs->addTab(page, "Stock");
 
-    connect(m_search,          &QLineEdit::textChanged,          this, &MainWindow::refreshStock);
-    connect(m_categoryFilter,  &QComboBox::currentIndexChanged,  this, &MainWindow::refreshStock);
-    connect(m_priorityFilter,  &QComboBox::currentIndexChanged,  this, &MainWindow::refreshStock);
-    connect(m_warehouseFilter, &QComboBox::currentIndexChanged,  this, &MainWindow::refreshStock);
-    connect(m_lowStock,        &QCheckBox::toggled,              this, &MainWindow::refreshStock);
-    connect(refreshBtn,        &QPushButton::clicked,            this, &MainWindow::refreshStock);
-    connect(restockBtn,        &QPushButton::clicked,            this, &MainWindow::restockProduct);
+    connect(m_search,          &QLineEdit::textChanged,         this, &MainWindow::refreshStock);
+    connect(m_categoryFilter,  &QComboBox::currentIndexChanged, this, &MainWindow::refreshStock);
+    connect(m_priorityFilter,  &QComboBox::currentIndexChanged, this, &MainWindow::refreshStock);
+    connect(m_warehouseFilter, &QComboBox::currentIndexChanged, this, &MainWindow::refreshStock);
+    connect(m_lowStock,        &QCheckBox::toggled,             this, &MainWindow::refreshStock);
+    connect(refreshBtn,        &QPushButton::clicked,           this, &MainWindow::refreshStock);
+    connect(restockBtn,        &QPushButton::clicked,           this, &MainWindow::restockProduct);
+    connect(addBtn,            &QPushButton::clicked,           this, &MainWindow::addProduct);
+    connect(editBtn,           &QPushButton::clicked,           this, &MainWindow::editProduct);
+    connect(deleteBtn,         &QPushButton::clicked,           this, &MainWindow::deleteProduct);
 }
 
 void MainWindow::refreshStock()
 {
     const int     wid      = m_warehouseFilter->currentData().toInt();
     const QString name     = m_search->text().trimmed();
-    const QString category = m_categoryFilter->currentData().toString();
-    const QString priority = m_priorityFilter->currentData().toString();
+    
+    // FIX: Convert null QStrings to empty strings so the SQL query works
+    QString category = m_categoryFilter->currentData().toString();
+    if (category.isNull()) category = "";
+    
+    QString priority = m_priorityFilter->currentData().toString();
+    if (priority.isNull()) priority = "";
+    
     const int     lowOnly  = m_lowStock->isChecked() ? 1 : 0;
 
     QSqlQuery q(m_db->database());
@@ -162,9 +213,9 @@ void MainWindow::refreshStock()
     m_stockTable->setRowCount(0);
     int row = 0;
     while (q.next()) {
-        const int     id      = q.value(0).toInt();
-        const int     stock   = q.value(4).toInt();
-        const int     reorder = q.value(5).toInt();
+        const int id      = q.value(0).toInt();
+        const int stock   = q.value(4).toInt();
+        const int reorder = q.value(5).toInt();
 
         QString status;
         QColor  colour;
@@ -199,6 +250,138 @@ void MainWindow::refreshStock()
     statusBar()->showMessage(QString("%1 product(s) listed.").arg(row));
 }
 
+void MainWindow::addProduct()
+{
+    ProductDialog dlg(m_db, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    if (dlg.name().isEmpty() || dlg.category().isEmpty()) {
+        QMessageBox::warning(this, "Add Product", "Name and category are required.");
+        return;
+    }
+
+    QSqlQuery q(m_db->database());
+    q.prepare("INSERT INTO products (name, category, priority, reorder_level) "
+              "VALUES (?, ?, ?, ?)");
+    q.addBindValue(dlg.name());
+    q.addBindValue(dlg.category());
+    q.addBindValue(dlg.priority());
+    q.addBindValue(dlg.reorderLevel());
+    if (!q.exec()) {
+        QMessageBox::critical(this, "Add product failed", q.lastError().text());
+        return;
+    }
+
+    reloadFilters();
+    refreshStock();
+    statusBar()->showMessage(QString("Product \"%1\" added.").arg(dlg.name()), 4000);
+}
+
+void MainWindow::editProduct()
+{
+    const int r = m_stockTable->currentRow();
+    if (r < 0) {
+        QMessageBox::information(this, "Edit Product", "Select a product first.");
+        return;
+    }
+    const int pid = m_stockTable->item(r, 0)->data(Qt::UserRole).toInt();
+
+    QSqlQuery s(m_db->database());
+    s.prepare("SELECT name, category, priority, reorder_level "
+              "FROM products WHERE id = ?");
+    s.addBindValue(pid);
+    if (!s.exec() || !s.next()) {
+        QMessageBox::critical(this, "Edit Product", "Could not load product details.");
+        return;
+    }
+
+    ProductDialog dlg(m_db, this);
+    dlg.setProduct(pid, s.value(0).toString(), s.value(1).toString(),
+                   s.value(2).toString(), s.value(3).toInt());
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    if (dlg.name().isEmpty() || dlg.category().isEmpty()) {
+        QMessageBox::warning(this, "Edit Product", "Name and category are required.");
+        return;
+    }
+
+    QSqlQuery u(m_db->database());
+    u.prepare("UPDATE products SET name = ?, category = ?, priority = ?, "
+              "reorder_level = ? WHERE id = ?");
+    u.addBindValue(dlg.name());
+    u.addBindValue(dlg.category());
+    u.addBindValue(dlg.priority());
+    u.addBindValue(dlg.reorderLevel());
+    u.addBindValue(pid);
+    if (!u.exec()) {
+        QMessageBox::critical(this, "Update failed", u.lastError().text());
+        return;
+    }
+
+    reloadFilters();
+    refreshStock();
+    statusBar()->showMessage(QString("Product #%1 updated.").arg(pid), 4000);
+}
+
+void MainWindow::deleteProduct()
+{
+    const int r = m_stockTable->currentRow();
+    if (r < 0) {
+        QMessageBox::information(this, "Delete Product", "Select a product first.");
+        return;
+    }
+    const int     pid   = m_stockTable->item(r, 0)->data(Qt::UserRole).toInt();
+    const QString pname = m_stockTable->item(r, 1)->text();
+
+    // FK safety: refuse if product appears in any order line.
+    QSqlQuery chk(m_db->database());
+    chk.prepare("SELECT COUNT(*) FROM order_items WHERE product_id = ?");
+    chk.addBindValue(pid);
+    if (chk.exec() && chk.next() && chk.value(0).toInt() > 0) {
+        QMessageBox::warning(this, "Delete Product",
+            QString("\"%1\" is referenced by %2 order line(s) and cannot be "
+                    "deleted. Consider keeping the history or removing those "
+                    "orders first.")
+                .arg(pname).arg(chk.value(0).toInt()));
+        return;
+    }
+
+    if (QMessageBox::question(this, "Delete Product",
+            QString("Permanently delete \"%1\" and all of its inventory rows?")
+                .arg(pname)) != QMessageBox::Yes)
+        return;
+
+    auto db = m_db->database();
+    if (!db.transaction()) {
+        QMessageBox::critical(this, "Transaction failed", db.lastError().text());
+        return;
+    }
+
+    QSqlQuery d1(db);
+    d1.prepare("DELETE FROM inventory WHERE product_id = ?");
+    d1.addBindValue(pid);
+    if (!d1.exec()) {
+        db.rollback();
+        QMessageBox::critical(this, "Delete failed", d1.lastError().text());
+        return;
+    }
+
+    QSqlQuery d2(db);
+    d2.prepare("DELETE FROM products WHERE id = ?");
+    d2.addBindValue(pid);
+    if (!d2.exec()) {
+        db.rollback();
+        QMessageBox::critical(this, "Delete failed", d2.lastError().text());
+        return;
+    }
+
+    db.commit();
+    reloadFilters();
+    refreshStock();
+    refreshWarehouses();
+    statusBar()->showMessage("Product deleted.", 4000);
+}
+
 void MainWindow::restockProduct()
 {
     const int r = m_stockTable->currentRow();
@@ -220,8 +403,7 @@ void MainWindow::restockProduct()
     bool ok = false;
     const int qty = QInputDialog::getInt(this, "Restock / Reorder",
         QString("Units to add for \"%1\":").arg(pname), 10, 1, 1000000, 1, &ok);
-    if (!ok)
-        return;
+    if (!ok) return;
 
     QSqlQuery q(m_db->database());
     q.prepare("INSERT INTO inventory (product_id, warehouse_id, quantity) VALUES (?, ?, ?) "
@@ -260,11 +442,16 @@ void MainWindow::buildOrdersTab()
     auto *placeBtn   = new QPushButton("Confirm (placed)");
     auto *shipBtn    = new QPushButton("Ship");
     auto *cancelBtn  = new QPushButton("Cancel + Restock");
+    auto *editCustBtn= new QPushButton("Edit Customer...");
+    auto *deleteBtn  = new QPushButton("Delete Order");
     auto *refreshBtn = new QPushButton("Refresh");
     buttonRow->addWidget(newBtn);
     buttonRow->addWidget(placeBtn);
     buttonRow->addWidget(shipBtn);
     buttonRow->addWidget(cancelBtn);
+    buttonRow->addSpacing(16);
+    buttonRow->addWidget(editCustBtn);
+    buttonRow->addWidget(deleteBtn);
     buttonRow->addWidget(refreshBtn);
     buttonRow->addStretch();
 
@@ -272,11 +459,13 @@ void MainWindow::buildOrdersTab()
     layout->addLayout(buttonRow);
     m_tabs->addTab(page, "Orders");
 
-    connect(newBtn,     &QPushButton::clicked, this, &MainWindow::newOrder);
-    connect(placeBtn,   &QPushButton::clicked, this, &MainWindow::placeOrder);
-    connect(shipBtn,    &QPushButton::clicked, this, &MainWindow::shipOrder);
-    connect(cancelBtn,  &QPushButton::clicked, this, &MainWindow::cancelOrder);
-    connect(refreshBtn, &QPushButton::clicked, this, &MainWindow::refreshOrders);
+    connect(newBtn,      &QPushButton::clicked, this, &MainWindow::newOrder);
+    connect(placeBtn,    &QPushButton::clicked, this, &MainWindow::placeOrder);
+    connect(shipBtn,     &QPushButton::clicked, this, &MainWindow::shipOrder);
+    connect(cancelBtn,   &QPushButton::clicked, this, &MainWindow::cancelOrder);
+    connect(editCustBtn, &QPushButton::clicked, this, &MainWindow::editOrderCustomer);
+    connect(deleteBtn,   &QPushButton::clicked, this, &MainWindow::deleteOrder);
+    connect(refreshBtn,  &QPushButton::clicked, this, &MainWindow::refreshOrders);
 }
 
 void MainWindow::refreshOrders()
@@ -315,8 +504,7 @@ void MainWindow::refreshOrders()
 void MainWindow::newOrder()
 {
     NewOrderDialog dlg(m_db, this);
-    if (dlg.exec() != QDialog::Accepted)
-        return;
+    if (dlg.exec() != QDialog::Accepted) return;
 
     const QString customer =
         dlg.customerName().isEmpty() ? QStringLiteral("Walk-in customer") : dlg.customerName();
@@ -329,8 +517,7 @@ void MainWindow::newOrder()
     s.addBindValue(pid);
     s.addBindValue(wid);
     int stock = 0;
-    if (s.exec() && s.next())
-        stock = s.value(0).toInt();
+    if (s.exec() && s.next()) stock = s.value(0).toInt();
 
     const bool preorder = qty > stock;
 
@@ -455,7 +642,6 @@ void MainWindow::cancelOrder()
         return;
     }
 
-    // Read items first so we don't interleave result sets with updates.
     QVector<QPair<QPair<int,int>,int>> items; // ((pid, wid), qty)
     QSqlQuery sel(m_db->database());
     sel.prepare("SELECT product_id, warehouse_id, quantity FROM order_items WHERE order_id = ?");
@@ -487,8 +673,7 @@ void MainWindow::cancelOrder()
             const int pid = row.first.first;
             const int wid = row.first.second;
             const int qty = row.second;
-            if (wid == 0)
-                continue;
+            if (wid == 0) continue;
             QSqlQuery inc(db);
             inc.prepare("UPDATE inventory SET quantity = quantity + ? "
                         "WHERE product_id = ? AND warehouse_id = ?");
@@ -511,6 +696,91 @@ void MainWindow::cancelOrder()
                                       : "Order cancelled; stock returned.", 5000);
 }
 
+void MainWindow::editOrderCustomer()
+{
+    const int r = m_orderTable->currentRow();
+    if (r < 0) {
+        QMessageBox::information(this, "Edit Customer", "Select an order first.");
+        return;
+    }
+    const int     oid         = m_orderTable->item(r, 0)->data(Qt::UserRole).toInt();
+    const QString currentName = m_orderTable->item(r, 1)->text();
+
+    bool ok = false;
+    const QString newName = QInputDialog::getText(
+        this, QString("Edit Customer for Order #%1").arg(oid),
+        "Customer name:", QLineEdit::Normal, currentName, &ok).trimmed();
+    if (!ok) return;
+    if (newName.isEmpty()) {
+        QMessageBox::warning(this, "Edit Customer", "Name cannot be empty.");
+        return;
+    }
+
+    QSqlQuery q(m_db->database());
+    q.prepare("UPDATE orders SET customer_name = ? WHERE id = ?");
+    q.addBindValue(newName);
+    q.addBindValue(oid);
+    if (!q.exec()) {
+        QMessageBox::critical(this, "Update failed", q.lastError().text());
+        return;
+    }
+    refreshOrders();
+    statusBar()->showMessage(QString("Order #%1 customer updated.").arg(oid), 4000);
+}
+
+void MainWindow::deleteOrder()
+{
+    const int r = m_orderTable->currentRow();
+    if (r < 0) {
+        QMessageBox::information(this, "Delete Order", "Select an order first.");
+        return;
+    }
+    const int     oid    = m_orderTable->item(r, 0)->data(Qt::UserRole).toInt();
+    const QString status = m_orderTable->item(r, 2)->text();
+
+    // Stock-safety: only cancelled orders (already restocked) may be hard-deleted.
+    if (status != "cancelled") {
+        QMessageBox::information(this, "Delete Order",
+            QString("Order #%1 is \"%2\". Cancel it first (that returns the stock "
+                    "to inventory), then delete.\n\n"
+                    "This guards against orphaned stock.").arg(oid).arg(status));
+        return;
+    }
+
+    if (QMessageBox::question(this, "Delete Order",
+            QString("Permanently delete cancelled order #%1 and its line items?\n"
+                    "This cannot be undone.").arg(oid)) != QMessageBox::Yes)
+        return;
+
+    auto db = m_db->database();
+    if (!db.transaction()) {
+        QMessageBox::critical(this, "Transaction failed", db.lastError().text());
+        return;
+    }
+
+    QSqlQuery d1(db);
+    d1.prepare("DELETE FROM order_items WHERE order_id = ?");
+    d1.addBindValue(oid);
+    if (!d1.exec()) {
+        db.rollback();
+        QMessageBox::critical(this, "Delete failed", d1.lastError().text());
+        return;
+    }
+
+    QSqlQuery d2(db);
+    d2.prepare("DELETE FROM orders WHERE id = ?");
+    d2.addBindValue(oid);
+    if (!d2.exec()) {
+        db.rollback();
+        QMessageBox::critical(this, "Delete failed", d2.lastError().text());
+        return;
+    }
+
+    db.commit();
+    refreshOrders();
+    statusBar()->showMessage(QString("Order #%1 permanently deleted.").arg(oid), 4000);
+}
+
 // ───────────────────────────── WAREHOUSE TAB ──────────────────────────────
 void MainWindow::buildWarehouseTab()
 {
@@ -523,11 +793,19 @@ void MainWindow::buildWarehouseTab()
         {"ID", "Warehouse", "Location", "Total Units", "Products Stocked"});
     m_warehouseTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_warehouseTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_warehouseTable->setSelectionMode(QAbstractItemView::SingleSelection);
     m_warehouseTable->verticalHeader()->setVisible(false);
     m_warehouseTable->horizontalHeader()->setStretchLastSection(true);
 
-    auto *refreshBtn = new QPushButton("Refresh");
-    auto *buttonRow  = new QHBoxLayout;
+    auto *buttonRow = new QHBoxLayout;
+    auto *addBtn    = new QPushButton("Add Warehouse...");
+    auto *editBtn   = new QPushButton("Edit Warehouse...");
+    auto *deleteBtn = new QPushButton("Delete Warehouse");
+    auto *refreshBtn= new QPushButton("Refresh");
+    buttonRow->addWidget(addBtn);
+    buttonRow->addWidget(editBtn);
+    buttonRow->addWidget(deleteBtn);
+    buttonRow->addSpacing(16);
     buttonRow->addWidget(refreshBtn);
     buttonRow->addStretch();
 
@@ -535,7 +813,10 @@ void MainWindow::buildWarehouseTab()
     layout->addLayout(buttonRow);
     m_tabs->addTab(page, "Warehouses");
 
-    connect(refreshBtn, &QPushButton::clicked, this, &MainWindow::refreshWarehouses);
+    connect(addBtn,    &QPushButton::clicked, this, &MainWindow::addWarehouse);
+    connect(editBtn,   &QPushButton::clicked, this, &MainWindow::editWarehouse);
+    connect(deleteBtn, &QPushButton::clicked, this, &MainWindow::deleteWarehouse);
+    connect(refreshBtn,&QPushButton::clicked, this, &MainWindow::refreshWarehouses);
 }
 
 void MainWindow::refreshWarehouses()
@@ -558,7 +839,9 @@ void MainWindow::refreshWarehouses()
     int row = 0;
     while (q.next()) {
         m_warehouseTable->insertRow(row);
-        m_warehouseTable->setItem(row, 0, new QTableWidgetItem(QString::number(q.value(0).toInt())));
+        auto *idItem = new QTableWidgetItem(QString::number(q.value(0).toInt()));
+        idItem->setData(Qt::UserRole, q.value(0).toInt());
+        m_warehouseTable->setItem(row, 0, idItem);
         m_warehouseTable->setItem(row, 1, new QTableWidgetItem(q.value(1).toString()));
         m_warehouseTable->setItem(row, 2, new QTableWidgetItem(q.value(2).toString()));
         m_warehouseTable->setItem(row, 3, new QTableWidgetItem(QString::number(q.value(3).toInt())));
@@ -566,4 +849,109 @@ void MainWindow::refreshWarehouses()
         ++row;
     }
     m_warehouseTable->resizeColumnsToContents();
+}
+
+void MainWindow::addWarehouse()
+{
+    WarehouseDialog dlg(m_db, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    if (dlg.name().isEmpty()) {
+        QMessageBox::warning(this, "Add Warehouse", "Name is required.");
+        return;
+    }
+
+    QSqlQuery q(m_db->database());
+    q.prepare("INSERT INTO warehouses (name, location) VALUES (?, ?)");
+    q.addBindValue(dlg.name());
+    q.addBindValue(dlg.location());
+    if (!q.exec()) {
+        QMessageBox::critical(this, "Add warehouse failed", q.lastError().text());
+        return;
+    }
+
+    reloadFilters();
+    refreshWarehouses();
+    statusBar()->showMessage(QString("Warehouse \"%1\" added.").arg(dlg.name()), 4000);
+}
+
+void MainWindow::editWarehouse()
+{
+    const int r = m_warehouseTable->currentRow();
+    if (r < 0) {
+        QMessageBox::information(this, "Edit Warehouse", "Select a warehouse first.");
+        return;
+    }
+    const int wid = m_warehouseTable->item(r, 0)->data(Qt::UserRole).toInt();
+    const QString curName = m_warehouseTable->item(r, 1)->text();
+    const QString curLoc  = m_warehouseTable->item(r, 2)->text();
+
+    WarehouseDialog dlg(m_db, this);
+    dlg.setWarehouse(wid, curName, curLoc);
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    if (dlg.name().isEmpty()) {
+        QMessageBox::warning(this, "Edit Warehouse", "Name is required.");
+        return;
+    }
+
+    QSqlQuery q(m_db->database());
+    q.prepare("UPDATE warehouses SET name = ?, location = ? WHERE id = ?");
+    q.addBindValue(dlg.name());
+    q.addBindValue(dlg.location());
+    q.addBindValue(wid);
+    if (!q.exec()) {
+        QMessageBox::critical(this, "Update failed", q.lastError().text());
+        return;
+    }
+
+    reloadFilters();
+    refreshWarehouses();
+    statusBar()->showMessage(QString("Warehouse #%1 updated.").arg(wid), 4000);
+}
+
+void MainWindow::deleteWarehouse()
+{
+    const int r = m_warehouseTable->currentRow();
+    if (r < 0) {
+        QMessageBox::information(this, "Delete Warehouse", "Select a warehouse first.");
+        return;
+    }
+    const int     wid   = m_warehouseTable->item(r, 0)->data(Qt::UserRole).toInt();
+    const QString wname = m_warehouseTable->item(r, 1)->text();
+
+    // FK safety: refuse if any inventory or order line still references it.
+    QSqlQuery chk(m_db->database());
+    chk.prepare(R"SQL(
+        SELECT (SELECT COUNT(*) FROM inventory  WHERE warehouse_id = ?) +
+               (SELECT COUNT(*) FROM order_items WHERE warehouse_id = ?)
+    )SQL");
+    chk.addBindValue(wid);
+    chk.addBindValue(wid);
+    if (chk.exec() && chk.next() && chk.value(0).toInt() > 0) {
+        QMessageBox::warning(this, "Delete Warehouse",
+            QString("\"%1\" is still referenced by inventory or order lines "
+                    "and cannot be deleted.\n\n"
+                    "Empty the inventory for this warehouse and cancel/delete "
+                    "its orders first.").arg(wname));
+        return;
+    }
+
+    if (QMessageBox::question(this, "Delete Warehouse",
+            QString("Permanently delete warehouse \"%1\"?").arg(wname))
+        != QMessageBox::Yes)
+        return;
+
+    QSqlQuery q(m_db->database());
+    q.prepare("DELETE FROM warehouses WHERE id = ?");
+    q.addBindValue(wid);
+    if (!q.exec()) {
+        QMessageBox::critical(this, "Delete failed", q.lastError().text());
+        return;
+    }
+
+    reloadFilters();
+    refreshWarehouses();
+    refreshStock();
+    statusBar()->showMessage("Warehouse deleted.", 4000);
 }
