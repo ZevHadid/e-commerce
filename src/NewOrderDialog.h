@@ -11,7 +11,7 @@ class NewOrderDialog : public QDialog
 {
     Q_OBJECT
 public:
-    explicit NewOrderDialog(DatabaseManager *db, QWidget *parent = nullptr);
+    explicit NewOrderDialog(DatabaseManager *db, QWidget *parent = nullptr, const bool& isCustomer = false);
 
     QString customerName() const;
     int productId() const;

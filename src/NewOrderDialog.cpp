@@ -10,13 +10,13 @@
 #include <QDialogButtonBox>
 #include <QSqlQuery>
 
-NewOrderDialog::NewOrderDialog(DatabaseManager *db, QWidget *parent)
+NewOrderDialog::NewOrderDialog(DatabaseManager *db, QWidget *parent, const bool& isCustomer)
     : QDialog(parent), m_db(db)
 {
     setWindowTitle("New Order");
     setModal(true);
 
-    m_customer  = new QLineEdit(this);
+    if (!isCustomer) m_customer  = new QLineEdit(this);
     m_product   = new QComboBox(this);
     m_warehouse = new QComboBox(this);
     m_qty       = new QSpinBox(this);
@@ -35,7 +35,7 @@ NewOrderDialog::NewOrderDialog(DatabaseManager *db, QWidget *parent)
                                  w.value(0).toInt());
 
     auto *form = new QFormLayout;
-    form->addRow("Customer:", m_customer);
+    if (!isCustomer) form->addRow("Customer:", m_customer);
     form->addRow("Product:", m_product);
     form->addRow("Warehouse:", m_warehouse);
     form->addRow("Quantity:", m_qty);
