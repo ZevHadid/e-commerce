@@ -5,8 +5,10 @@ DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS inventory;
 DROP TABLE IF EXISTS products;
+DROP TABLE IF EXISTS categories;
 DROP TABLE IF EXISTS warehouses;
 DROP TABLE IF EXISTS admins;
+DROP TABLE IF EXISTS users;
 
 CREATE TABLE admins (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -27,13 +29,24 @@ CREATE TABLE warehouses (
   location VARCHAR(150) NOT NULL
 );
 
+-- ── NEW: first-class categories ──────────────────────────────────────────
+CREATE TABLE categories (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(50) NOT NULL UNIQUE,
+  description VARCHAR(255) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE products (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(100) NOT NULL,
   category VARCHAR(50) NOT NULL,
   priority ENUM('low','medium','high','critical') NOT NULL DEFAULT 'medium',
   reorder_level INT NOT NULL DEFAULT 10,
-  unit_price DECIMAL(10,2) NOT NULL DEFAULT 0.00
+  unit_price DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  CONSTRAINT fk_products_category FOREIGN KEY (category)
+    REFERENCES categories(name)
+    ON UPDATE CASCADE ON DELETE RESTRICT
 );
 
 CREATE TABLE inventory (
@@ -48,9 +61,11 @@ CREATE TABLE inventory (
 CREATE TABLE orders (
   id INT AUTO_INCREMENT PRIMARY KEY,
   customer_name VARCHAR(100) NOT NULL,
+  user_id INT NULL,
   status ENUM('reserved','placed','shipped','cancelled') NOT NULL DEFAULT 'reserved',
   is_preorder TINYINT(1) NOT NULL DEFAULT 0,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_orders_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE order_items (
@@ -71,6 +86,12 @@ INSERT INTO warehouses (name, location) VALUES
   ('North Hub',   'Berlin'),
   ('South Hub',   'Munich'),
   ('Coastal Hub', 'Hamburg');
+
+INSERT INTO categories (name, description) VALUES
+  ('Peripherals', 'Mice, keyboards, and input devices'),
+  ('Displays',    'Monitors and screens'),
+  ('Accessories', 'Hubs, stands, and adapters'),
+  ('Audio',       'Headsets and speakers');
 
 INSERT INTO products (name, category, priority, reorder_level, unit_price) VALUES
   ('Wireless Mouse',      'Peripherals', 'high',     20,  24.99),
