@@ -19,6 +19,7 @@ private slots:
     void refreshStock();
     void refreshOrders();
     void refreshWarehouses();
+    void refreshCategories();
 
     // Products (Stock tab)
     void addProduct();
@@ -39,10 +40,16 @@ private slots:
     void editWarehouse();
     void deleteWarehouse();
 
+    // Categories tab 
+    void addCategory();
+    void editCategory();
+    void deleteCategory();
+
 private:
     void buildStockTab();
     void buildOrdersTab();
     void buildWarehouseTab();
+    void buildCategoriesTab();
     void reloadFilters();
 
     DatabaseManager *m_db;
@@ -57,4 +64,5 @@ private:
 
     QTableWidget *m_orderTable;
     QTableWidget *m_warehouseTable;
+    QTableWidget *m_categoryTable;
 };

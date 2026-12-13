@@ -16,15 +16,17 @@ add_executable(e-commerce
     src/LoginDialog.cpp
     src/LoginDialog.h
     src/RegisterDialog.cpp
-    src/RegisterDialog.h  
+    src/RegisterDialog.h
     src/NewOrderDialog.cpp
     src/NewOrderDialog.h
     src/ProductDialog.cpp
     src/ProductDialog.h
+    src/CategoryDialog.cpp
+    src/CategoryDialog.h
     src/WarehouseDialog.cpp
     src/WarehouseDialog.h
     src/CustomerWindow.cpp
-    src/CustomerWindow.h  
+    src/CustomerWindow.h
     src/MainWindow.cpp
     src/MainWindow.h
 )

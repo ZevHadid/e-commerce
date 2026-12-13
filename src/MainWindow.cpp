@@ -3,6 +3,7 @@
 #include "NewOrderDialog.h"
 #include "ProductDialog.h"
 #include "WarehouseDialog.h"
+#include "CategoryDialog.h"
 
 #include <QTabWidget>
 #include <QWidget>
@@ -39,10 +40,12 @@ MainWindow::MainWindow(DatabaseManager *db, QWidget *parent)
     buildStockTab();
     buildOrdersTab();
     buildWarehouseTab();
+    buildCategoriesTab();
 
     refreshStock();
     refreshOrders();
     refreshWarehouses();
+    refreshCategories();
 }
 
 // ──────────────────────────── SHARED HELPERS ──────────────────────────────
@@ -55,7 +58,7 @@ void MainWindow::reloadFilters()
         m_categoryFilter->clear();
         m_categoryFilter->addItem("All categories", QString());
         QSqlQuery c(m_db->database());
-        if (c.exec("SELECT DISTINCT category FROM products ORDER BY category"))
+        if (c.exec("SELECT name FROM categories ORDER BY name"))
             while (c.next())
                 m_categoryFilter->addItem(c.value(0).toString(), c.value(0).toString());
         const int idx = m_categoryFilter->findData(curCat);
@@ -103,7 +106,7 @@ void MainWindow::buildStockTab()
     m_lowStock = new QCheckBox("Low / out of stock only");
 
     QSqlQuery c(m_db->database());
-    if (c.exec("SELECT DISTINCT category FROM products ORDER BY category"))
+    if (c.exec("SELECT name FROM categories ORDER BY name"))
         while (c.next())
             m_categoryFilter->addItem(c.value(0).toString(), c.value(0).toString());
 
@@ -954,4 +957,190 @@ void MainWindow::deleteWarehouse()
     refreshWarehouses();
     refreshStock();
     statusBar()->showMessage("Warehouse deleted.", 4000);
+}
+
+// ───────────────────────────── CATEGORIES TAB ─────────────────────────────
+void MainWindow::buildCategoriesTab()
+{
+    auto *page   = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+
+    m_categoryTable = new QTableWidget;
+    m_categoryTable->setColumnCount(4);
+    m_categoryTable->setHorizontalHeaderLabels(
+        {"ID", "Name", "Description", "Products Using It"});
+    m_categoryTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_categoryTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_categoryTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_categoryTable->verticalHeader()->setVisible(false);
+    m_categoryTable->horizontalHeader()->setStretchLastSection(true);
+
+    auto *buttonRow  = new QHBoxLayout;
+    auto *addBtn     = new QPushButton("Add Category...");
+    auto *editBtn    = new QPushButton("Edit Category...");
+    auto *deleteBtn  = new QPushButton("Delete Category");
+    auto *refreshBtn = new QPushButton("Refresh");
+    buttonRow->addWidget(addBtn);
+    buttonRow->addWidget(editBtn);
+    buttonRow->addWidget(deleteBtn);
+    buttonRow->addSpacing(16);
+    buttonRow->addWidget(refreshBtn);
+    buttonRow->addStretch();
+
+    layout->addWidget(m_categoryTable);
+    layout->addLayout(buttonRow);
+    m_tabs->addTab(page, "Categories");
+
+    connect(addBtn,    &QPushButton::clicked, this, &MainWindow::addCategory);
+    connect(editBtn,   &QPushButton::clicked, this, &MainWindow::editCategory);
+    connect(deleteBtn, &QPushButton::clicked, this, &MainWindow::deleteCategory);
+    connect(refreshBtn,&QPushButton::clicked, this, &MainWindow::refreshCategories);
+}
+
+void MainWindow::refreshCategories()
+{
+    QSqlQuery q(m_db->database());
+    if (!q.exec(R"SQL(
+        SELECT c.id, c.name, c.description,
+               (SELECT COUNT(*) FROM products p WHERE p.category = c.name) AS used
+        FROM categories c
+        ORDER BY c.name
+    )SQL")) {
+        QMessageBox::critical(this, "Category query failed", q.lastError().text());
+        return;
+    }
+
+    m_categoryTable->setRowCount(0);
+    int row = 0;
+    while (q.next()) {
+        m_categoryTable->insertRow(row);
+        auto *idItem = new QTableWidgetItem(QString::number(q.value(0).toInt()));
+        idItem->setData(Qt::UserRole, q.value(0).toInt());
+        m_categoryTable->setItem(row, 0, idItem);
+        m_categoryTable->setItem(row, 1, new QTableWidgetItem(q.value(1).toString()));
+        m_categoryTable->setItem(row, 2, new QTableWidgetItem(q.value(2).toString()));
+        m_categoryTable->setItem(row, 3, new QTableWidgetItem(QString::number(q.value(3).toInt())));
+        ++row;
+    }
+    m_categoryTable->resizeColumnsToContents();
+}
+
+void MainWindow::addCategory()
+{
+    CategoryDialog dlg(m_db, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    if (dlg.name().isEmpty()) {
+        QMessageBox::warning(this, "Add Category", "Name is required.");
+        return;
+    }
+
+    QSqlQuery q(m_db->database());
+    q.prepare("INSERT INTO categories (name, description) VALUES (?, ?)");
+    q.addBindValue(dlg.name());
+    q.addBindValue(dlg.description());
+    if (!q.exec()) {
+        QMessageBox::critical(this, "Add category failed", q.lastError().text());
+        return;
+    }
+
+    reloadFilters();
+    refreshCategories();
+    statusBar()->showMessage(QString("Category \"%1\" added.").arg(dlg.name()), 4000);
+}
+
+void MainWindow::editCategory()
+{
+    const int r = m_categoryTable->currentRow();
+    if (r < 0) {
+        QMessageBox::information(this, "Edit Category", "Select a category first.");
+        return;
+    }
+    const int     cid     = m_categoryTable->item(r, 0)->data(Qt::UserRole).toInt();
+    const QString oldName = m_categoryTable->item(r, 1)->text();
+    const QString oldDesc = m_categoryTable->item(r, 2)->text();
+
+    CategoryDialog dlg(m_db, this);
+    dlg.setCategory(cid, oldName, oldDesc);
+    if (dlg.exec() != QDialog::Accepted) return;
+
+    if (dlg.name().isEmpty()) {
+        QMessageBox::warning(this, "Edit Category", "Name is required.");
+        return;
+    }
+    const QString newName = dlg.name();
+    const QString newDesc = dlg.description();
+
+    auto db = m_db->database();
+    if (!db.transaction()) {
+        QMessageBox::critical(this, "Transaction failed", db.lastError().text());
+        return;
+    }
+
+    QSqlQuery u1(db);
+    u1.prepare("UPDATE categories SET name = ?, description = ? WHERE id = ?");
+    u1.addBindValue(newName);
+    u1.addBindValue(newDesc);
+    u1.addBindValue(cid);
+    if (!u1.exec()) {
+        db.rollback();
+        QMessageBox::critical(this, "Update failed", u1.lastError().text());
+        return;
+    }
+
+    // Cascade to products — a no-op when the FK's ON UPDATE CASCADE already did it,
+    // but keeps the rename working even if the FK wasn't applied.
+    if (newName != oldName) {
+        QSqlQuery u2(db);
+        u2.prepare("UPDATE products SET category = ? WHERE category = ?");
+        u2.addBindValue(newName);
+        u2.addBindValue(oldName);
+        if (!u2.exec()) {
+            db.rollback();
+            QMessageBox::critical(this, "Update failed", u2.lastError().text());
+            return;
+        }
+    }
+
+    db.commit();
+    reloadFilters();
+    refreshCategories();
+    refreshStock();
+    statusBar()->showMessage(QString("Category #%1 updated.").arg(cid), 4000);
+}
+
+void MainWindow::deleteCategory()
+{
+    const int r = m_categoryTable->currentRow();
+    if (r < 0) {
+        QMessageBox::information(this, "Delete Category", "Select a category first.");
+        return;
+    }
+    const int     cid    = m_categoryTable->item(r, 0)->data(Qt::UserRole).toInt();
+    const QString cname  = m_categoryTable->item(r, 1)->text();
+    const int     inUse  = m_categoryTable->item(r, 3)->text().toInt();
+
+    if (inUse > 0) {
+        QMessageBox::warning(this, "Delete Category",
+            QString("\"%1\" is used by %2 product(s) and cannot be deleted.\n"
+                    "Reassign or remove those products first.").arg(cname).arg(inUse));
+        return;
+    }
+
+    if (QMessageBox::question(this, "Delete Category",
+            QString("Permanently delete category \"%1\"?").arg(cname))
+        != QMessageBox::Yes)
+        return;
+
+    QSqlQuery q(m_db->database());
+    q.prepare("DELETE FROM categories WHERE id = ?");
+    q.addBindValue(cid);
+    if (!q.exec()) {
+        QMessageBox::critical(this, "Delete failed", q.lastError().text());
+        return;
+    }
+
+    reloadFilters();
+    refreshCategories();
+    statusBar()->showMessage("Category deleted.", 4000);
 }

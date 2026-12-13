@@ -1,3 +1,4 @@
+// src/RegisterDialog.cpp
 #include "RegisterDialog.h"
 #include "DatabaseManager.h"
 #include <QFormLayout>
