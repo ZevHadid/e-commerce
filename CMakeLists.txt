@@ -11,24 +11,24 @@ qt_standard_project_setup()
 
 add_executable(e-commerce
     src/main.cpp
-    src/DatabaseManager.cpp
-    src/DatabaseManager.h
-    src/LoginDialog.cpp
-    src/LoginDialog.h
-    src/RegisterDialog.cpp
-    src/RegisterDialog.h
-    src/NewOrderDialog.cpp
-    src/NewOrderDialog.h
-    src/ProductDialog.cpp
-    src/ProductDialog.h
-    src/CategoryDialog.cpp
-    src/CategoryDialog.h
-    src/WarehouseDialog.cpp
-    src/WarehouseDialog.h
-    src/CustomerWindow.cpp
-    src/CustomerWindow.h
-    src/MainWindow.cpp
-    src/MainWindow.h
+    src/database/DatabaseManager.cpp
+    src/database/DatabaseManager.h
+    src/windows/login/LoginDialog.cpp
+    src/windows/login/LoginDialog.h
+    src/windows/register/RegisterDialog.cpp
+    src/windows/register/RegisterDialog.h
+    src/dialogs/new_order/NewOrderDialog.cpp
+    src/dialogs/new_order/NewOrderDialog.h
+    src/dialogs/product/ProductDialog.cpp
+    src/dialogs/product/ProductDialog.h
+    src/dialogs/category/CategoryDialog.cpp
+    src/dialogs/category/CategoryDialog.h
+    src/dialogs/warehouse/WarehouseDialog.cpp
+    src/dialogs/warehouse/WarehouseDialog.h
+    src/windows/customer/CustomerWindow.cpp
+    src/windows/customer/CustomerWindow.h
+    src/windows/main/MainWindow.cpp
+    src/windows/main/MainWindow.h
 )
 
 target_link_libraries(e-commerce PRIVATE

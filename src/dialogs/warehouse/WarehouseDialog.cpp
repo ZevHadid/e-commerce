@@ -1,5 +1,5 @@
-#include "WarehouseDialog.h"
-#include "DatabaseManager.h"
+#include "../warehouse/WarehouseDialog.h"
+#include "../../database/DatabaseManager.h"
 
 #include <QFormLayout>
 #include <QVBoxLayout>

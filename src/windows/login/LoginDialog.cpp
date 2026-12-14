@@ -1,6 +1,6 @@
-#include "LoginDialog.h"
-#include "DatabaseManager.h"
-#include "RegisterDialog.h"
+#include "../login/LoginDialog.h"
+#include "../../database/DatabaseManager.h"
+#include "../register/RegisterDialog.h"
 #include <QVBoxLayout>
 #include <QFormLayout>
 #include <QLabel>

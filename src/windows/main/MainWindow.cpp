@@ -1,9 +1,9 @@
 #include "MainWindow.h"
-#include "DatabaseManager.h"
-#include "NewOrderDialog.h"
-#include "ProductDialog.h"
-#include "WarehouseDialog.h"
-#include "CategoryDialog.h"
+#include "../../database/DatabaseManager.h"
+#include "../../dialogs/new_order/NewOrderDialog.h"
+#include "../../dialogs/product/ProductDialog.h"
+#include "../../dialogs/warehouse/WarehouseDialog.h"
+#include "../../dialogs/category/CategoryDialog.h"
 
 #include <QTabWidget>
 #include <QWidget>
@@ -167,7 +167,6 @@ void MainWindow::refreshStock()
     const int     wid      = m_warehouseFilter->currentData().toInt();
     const QString name     = m_search->text().trimmed();
     
-    // FIX: Convert null QStrings to empty strings so the SQL query works
     QString category = m_categoryFilter->currentData().toString();
     if (category.isNull()) category = "";
     
@@ -1116,9 +1115,9 @@ void MainWindow::deleteCategory()
         QMessageBox::information(this, "Delete Category", "Select a category first.");
         return;
     }
-    const int     cid    = m_categoryTable->item(r, 0)->data(Qt::UserRole).toInt();
+    const int cid = m_categoryTable->item(r, 0)->data(Qt::UserRole).toInt();
     const QString cname  = m_categoryTable->item(r, 1)->text();
-    const int     inUse  = m_categoryTable->item(r, 3)->text().toInt();
+    const int inUse = m_categoryTable->item(r, 3)->text().toInt();
 
     if (inUse > 0) {
         QMessageBox::warning(this, "Delete Category",

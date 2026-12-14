@@ -1,6 +1,6 @@
 // src/CategoryDialog.cpp
-#include "CategoryDialog.h"
-#include "DatabaseManager.h"
+#include "../category/CategoryDialog.h"
+#include "../../database/DatabaseManager.h"
 
 #include <QFormLayout>
 #include <QVBoxLayout>

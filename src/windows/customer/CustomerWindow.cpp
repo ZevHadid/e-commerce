@@ -1,6 +1,6 @@
-#include "CustomerWindow.h"
-#include "DatabaseManager.h"
-#include "NewOrderDialog.h"
+#include "../customer/CustomerWindow.h"
+#include "../../database/DatabaseManager.h"
+#include "../../dialogs/new_order/NewOrderDialog.h"
 
 #include <QTabWidget>
 #include <QWidget>

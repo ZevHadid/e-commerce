@@ -1,9 +1,9 @@
 #include <QApplication>
 #include <QMessageBox>
-#include "DatabaseManager.h"
-#include "LoginDialog.h"
-#include "MainWindow.h"
-#include "CustomerWindow.h" // <-- New include
+#include "database/DatabaseManager.h"
+#include "windows/login/LoginDialog.h"
+#include "windows/main/MainWindow.h"
+#include "windows/customer/CustomerWindow.h"
 
 int main(int argc, char *argv[])
 {

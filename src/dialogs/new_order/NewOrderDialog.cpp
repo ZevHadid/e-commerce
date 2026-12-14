@@ -1,5 +1,5 @@
-#include "NewOrderDialog.h"
-#include "DatabaseManager.h"
+#include "../new_order/NewOrderDialog.h"
+#include "../../database/DatabaseManager.h"
 
 #include <QVBoxLayout>
 #include <QFormLayout>
